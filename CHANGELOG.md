@@ -18,9 +18,11 @@
 - Тесты `tests/test_capture.py`, `tests/test_git_publish.py`, `tests/test_links.py` и `tests/test_mcp_server.py` на временном хранилище/БД и локальных bare-репозиториях.
 - Полный пересчёт индекса без удаления БД: `sync.py --reindex` переобрабатывает все заметки, игнорируя `content_hash`, `--rebuild-links` очищает оценки и счётчики ошибок связей; вместе — штатный способ пересборки после смены LLM-модели.
 - `brain_status` показывает `failed_links` — пары, отложенные после `BRAIN_LINK_MAX_ATTEMPTS` ошибок.
+- SSH-ключ Git на каждое хранилище: `GIT_SSH_COMMAND_<ИМЯ>` в `.env` (имя каталога в верхнем регистре, не-буквы → `_`) приоритетнее общего `GIT_SSH_COMMAND`; правило общее для push из MCP, `write_doctor.py` и нового `pull.py`. `brain-pull.service` теперь запускает `pull.py`: `git pull --ff-only` всех хранилищ из `VAULT_PATH` с их ключами, каталоги без `.git` пропускаются, сбой любого хранилища по-прежнему блокирует `sync.py`. Подробности — README, «SSH-ключи по хранилищам».
 
 ### Исправлено
 
+- `git_publish._failure_reason` распознаёт расхождение веток при `--ff-only` и ветку без upstream — вместо бесполезного «причина скрыта».
 - `brain-pull.service`: добавлен защищённый `StateDirectory=brain-git` (`/var/lib/brain-git`, `0700`) для HTTPS credentials и файла блокировки `credential-store`. В README описан перенос credentials и сброс унаследованного helper; `ProtectHome=read-only` и `ProtectSystem=strict` сохранены. Обновление одного юнита без переключения helper на новый путь не исправляет старую конфигурацию.
 - Ошибки `в ответе модели нет JSON-объекта` при пустом/обрезанном ответе LLM: `classify_pair` распознаёт `finish_reason=length` и пустой `content`, повторяет запрос с удвоенным лимитом токенов (`LLM_LINK_RETRIES`, `LLM_LINK_MAX_TOKENS_CAP`), а ошибки ответа учитываются в новой таблице `link_failures`. После `BRAIN_LINK_MAX_ATTEMPTS` (по умолчанию 3) пара откладывается и перестаёт занимать очередь каждый прогон; успешная оценка или `--rebuild-links` счётчик сбрасывают.
 - Удаление заметки теперь явно чистит `chunks`, `note_tags`, `note_links`, `link_failures` и FTS, не полагаясь только на `ON DELETE CASCADE`; в начале каждого прогона `prune_orphans` убирает «сирот», оставшихся от старых версий или БД с выключенными внешними ключами. Удалённая заметка больше не находится поиском и не остаётся в связях.

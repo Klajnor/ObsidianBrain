@@ -33,8 +33,9 @@ def _reason(stderr: str) -> str:
 
 
 def _git(vault: Path, *args: str, timeout: float = 20.0) -> tuple[str | None, str | None]:
-    environment = os.environ.copy()
-    environment["GIT_TERMINAL_PROMPT"] = "0"
+    from git_publish import _environment
+
+    environment = _environment(vault)
     try:
         result = subprocess.run(
             ["git", "-C", str(vault), *args],

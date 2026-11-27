@@ -10,7 +10,7 @@
 # - MCP-сервер (mcp_server.py) под systemd не запускают: он работает по stdio,
 #   его стартует MCP-клиент по .mcp.json.
 # - Альтернатива без демона: пара brain-pull.timer / brain-pull.service — раз в 5 минут
-#   git pull хранилища и разовый sync.py (подходит и для хранилищ, доступных по NFS/SMB).
+#   pull.py и разовый sync.py (подходит и для хранилищ, доступных по NFS/SMB).
 
 [Unit]
 Description=Brain: инкрементальная дистилляция Obsidian-хранилищ в SQLite (watch)

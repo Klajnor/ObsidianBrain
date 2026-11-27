@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from git_publish import _failure_reason, publish_note, sync_origin
+from git_publish import _environment, _failure_reason, publish_note, sync_origin
 
 
 class GitPublishTests(unittest.TestCase):
@@ -48,6 +48,8 @@ class GitPublishTests(unittest.TestCase):
             ("Permission denied (publickey)", "аутентификация"),
             ("detected dubious ownership", "dubious ownership"),
             ("unable to create file: Permission denied", "permission denied"),
+            ("fatal: Not possible to fast-forward, aborting.", "расхождение веток"),
+            ("There is no tracking information for the current branch.", "нет upstream"),
             ("arbitrary unexpected failure", "причина скрыта"),
         ]
         for stderr, expected in cases:
@@ -56,6 +58,20 @@ class GitPublishTests(unittest.TestCase):
                 self.assertIn(expected, reason)
                 self.assertNotIn("secret-token", reason)
                 self.assertNotIn("/secret/vault", reason)
+
+    def test_environment_prefers_per_vault_ssh_command(self):
+        with patch.dict(os.environ, {
+            "GIT_SSH_COMMAND": "ssh -i /common/key", "GIT_SSH_COMMAND_VAULT": "",
+        }):
+            self.assertEqual(_environment(self.vault)["GIT_SSH_COMMAND"], "ssh -i /common/key")
+            with patch.dict(os.environ, {"GIT_SSH_COMMAND_VAULT": "ssh -i /vault/key"}):
+                self.assertEqual(_environment(self.vault)["GIT_SSH_COMMAND"], "ssh -i /vault/key")
+            with patch.dict(os.environ, {"GIT_SSH_COMMAND_VAULT": ""}):
+                self.assertEqual(_environment(self.vault)["GIT_SSH_COMMAND"], "ssh -i /common/key")
+        with patch.dict(os.environ, {"GIT_SSH_COMMAND_OBSIDIAN_GIT": "ssh -i /space/key"}):
+            self.assertEqual(
+                _environment(self.root / "Obsidian Git")["GIT_SSH_COMMAND"], "ssh -i /space/key"
+            )
 
     def _other_clone(self) -> Path:
         other = self.root / "other"

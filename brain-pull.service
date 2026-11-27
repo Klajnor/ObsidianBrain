@@ -1,4 +1,4 @@
-# Пример: разовый прогон «git pull хранилища + sync.py», запускается таймером brain-pull.timer.
+# Пример: разовый прогон «pull.py (git pull всех хранилищ) + sync.py», запускается таймером brain-pull.timer.
 # Это альтернатива демону brain-sync.service (--watch): выбрать одно из двух.
 # Плейсхолдеры: /opt/brain — этот репозиторий, /srv/obsidian-vault — клон хранилища, brain — пользователь.
 #
@@ -7,6 +7,8 @@
 #   Для приватного репозитория дай пользователю brain доступ: SSH deploy key
 #   или credential helper с PAT. При BRAIN_WRITE_ENABLED=true нужен доступ
 #   на запись: MCP сам коммитит созданную Telegram-заметку и выполняет push.
+#   SSH-ключ на хранилище — GIT_SSH_COMMAND_<ИМЯ> в /opt/brain/.env
+#   (README, «SSH-ключи по хранилищам»).
 #   Для HTTPS credential-store используйте /var/lib/brain-git/credentials:
 #   домашний каталог read-only, а helper создаёт рядом с credentials файл .lock.
 #   Перенос файла и настройка helper для обоих клонов — README, «HTTPS credentials».
@@ -19,7 +21,7 @@
 # (Секция [Install] здесь намеренно не нужна: включается только таймер.)
 
 [Unit]
-Description=Brain: git pull хранилища Obsidian и переиндексация
+Description=Brain: pull.py хранилищ Obsidian и переиндексация
 After=network-online.target
 Wants=network-online.target
 
@@ -36,14 +38,15 @@ Group=brain
 StateDirectory=brain-git
 StateDirectoryMode=0700
 # Несколько ExecStart у oneshot выполняются по порядку; сбой прерывает цепочку
-# (нет сети -> pull не удался -> sync пропущен; таймер повторит через 5 минут).
+# (нет сети -> pull.py вернул 1 -> sync пропущен; таймер повторит через 5 минут).
+# pull.py делает git pull --ff-only каждого хранилища из VAULT_PATH и берёт
+# ключ хранилища из .env (GIT_SSH_COMMAND_<ИМЯ>, README «SSH-ключи по хранилищам»).
 # --ff-only не разрешает расхождение веток. При неудавшемся push из MCP сначала
 # повторите сохранение; если remote изменился параллельно — разберите вручную.
 WorkingDirectory=/opt/brain
 # Не зависать на запросе логина/пароля в неинтерактивном юните.
 Environment=GIT_TERMINAL_PROMPT=0
-ExecStart=/usr/bin/git -C /srv/obsidian pull --ff-only
-ExecStart=/usr/bin/git -C /srv/obsidian-personal pull --ff-only
+ExecStart=/opt/brain/.venv/bin/python /opt/brain/pull.py
 ExecStart=/opt/brain/.venv/bin/python /opt/brain/sync.py
 # Первый полный прогон (пустая data/brain.db) может занять десятки минут;
 # потолок нужен, чтобы зависший git/LLM не блокировал таймер навсегда.

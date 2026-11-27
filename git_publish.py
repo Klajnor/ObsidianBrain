@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -41,15 +42,23 @@ def _failure_reason(stderr: str) -> str:
         return "not a git repository"
     if "non-fast-forward" in text or "fetch first" in text:
         return "remote изменился; автоматический rebase/force запрещён"
+    if "not possible to fast-forward" in text or "divergent branches" in text:
+        return "расхождение веток; автоматический merge/rebase запрещён"
+    if "no tracking information" in text or "not currently on a branch" in text:
+        return "у ветки нет upstream"
     return "причина скрыта: stderr может содержать секреты"
 
 
-def _environment() -> dict[str, str]:
+def _environment(vault: Path) -> dict[str, str]:
     environment = os.environ.copy()
     environment["GIT_TERMINAL_PROMPT"] = "0"
     # Не наследуем управление индексом/репозиторием от вызывающего процесса.
     for name in ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE"):
         environment.pop(name, None)
+    # Ключ хранилища GIT_SSH_COMMAND_<ИМЯ> приоритетнее общего GIT_SSH_COMMAND.
+    per_vault = os.environ.get("GIT_SSH_COMMAND_" + re.sub(r"\W", "_", vault.name.upper()))
+    if per_vault:
+        environment["GIT_SSH_COMMAND"] = per_vault
     return environment
 
 
@@ -62,7 +71,7 @@ def _run(
     try:
         return subprocess.run(
             ["git", "-C", str(vault), *args],
-            env=env or _environment(),
+            env=env or _environment(vault),
             capture_output=True,
             timeout=timeout,
             encoding="utf-8",
@@ -193,7 +202,7 @@ def publish_note(vault: Path, target: Path) -> None:
     # Отдельный индекс гарантирует, что чужие staged-файлы не попадут в коммит.
     published_head = head
     with tempfile.TemporaryDirectory(prefix="brain-git-") as temp:
-        isolated = dict(_environment(), GIT_INDEX_FILE=str(Path(temp) / "index"))
+        isolated = dict(_environment(vault), GIT_INDEX_FILE=str(Path(temp) / "index"))
         git("read-tree", head, env=isolated)
         git("add", "--", relative, env=isolated)
         tree = git("write-tree", env=isolated)

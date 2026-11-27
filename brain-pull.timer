@@ -1,5 +1,5 @@
 # Пример таймера: раз в 5 минут запускать brain-pull.service
-# (git pull хранилища Obsidian с GitHub + переиндексация через sync.py).
+# (pull.py — `git pull --ff-only` всех хранилищ — + переиндексация через sync.py).
 # Установка и подготовка — в комментарии в brain-pull.service.
 
 [Unit]
